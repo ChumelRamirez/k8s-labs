@@ -1,0 +1,12 @@
+# ClusterIP (default): one stable virtual IP and DNS name inside the cluster,
+# load-balancing across every ready Pod whose labels match the selector.
+apiVersion: v1
+kind: Service
+metadata:
+  name: whoami
+spec:
+  selector:
+    app: whoami
+  ports:
+    - port: 80          # the Service's port
+      targetPort: 80    # the container's port

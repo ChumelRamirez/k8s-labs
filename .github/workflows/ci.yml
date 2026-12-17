@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate manifests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install kubeconform
+        run: |
+          curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz | tar xz
+          sudo mv kubeconform /usr/local/bin/
+      - name: Validate
+        # kind-config.yaml is not a Kubernetes object, so skip its kind.
+        run: kubeconform -strict -summary -skip Cluster $(find . -path ./.github -prune -o -name '*.yaml' -print)
+
+  kind:
+    name: Run labs on kind
+    runs-on: ubuntu-latest
+    needs: validate
+    steps:
+      - uses: actions/checkout@v7
+      - uses: helm/kind-action@v1
+        with:
+          config: 00-setup/kind-config.yaml
+          cluster_name: labs
+      - name: Namespace
+        run: |
+          kubectl create namespace labs
+          kubectl config set-context --current --namespace=labs
+      - name: Lab 02 + 03, Deployment and Service
+        run: |
+          kubectl apply -f 02-deployments/ -f 03-services/
+          kubectl rollout status deployment/whoami --timeout=120s
+          kubectl run client --rm -i --image=curlimages/curl:8.17.0 --restart=Never -- curl -sf whoami | grep Hostname
+      - name: Lab 02, rolling update and rollback
+        run: |
+          kubectl set image deployment/whoami whoami=traefik/whoami:v1.12.0
+          kubectl rollout status deployment/whoami --timeout=120s
+          kubectl rollout undo deployment/whoami
+          kubectl rollout status deployment/whoami --timeout=120s
+      - name: Lab 04, ConfigMap and Secret
+        run: |
+          kubectl apply -f 04-config/
+          kubectl wait --for=condition=Ready pod/config-demo --timeout=120s
+          kubectl logs config-demo | grep "GREETING=Hello from a ConfigMap"
+          kubectl logs config-demo | grep "darkMode"
+      - name: Lab 07, MongoDB data survives a Pod restart
+        run: |
+          kubectl apply -f 07-statefulset-mongodb/
+          kubectl rollout status statefulset/mongo --timeout=300s
+          kubectl exec mongo-0 -- mongosh labs --quiet --eval 'db.notes.insertOne({text: "ci"})'
+          kubectl delete pod mongo-0
+          kubectl rollout status statefulset/mongo --timeout=300s
+          kubectl exec mongo-0 -- mongosh labs --quiet --eval 'db.notes.countDocuments()' | grep -x 1
+      - name: Lab 09, backup CronJob
+        run: |
+          kubectl apply -f 09-jobs-and-backups/backup-cronjob.yaml
+          kubectl create job ci-backup --from=cronjob/mongo-backup
+          kubectl wait --for=condition=Complete job/ci-backup --timeout=180s
+          kubectl logs job/ci-backup | grep "wrote /backups/labs-"
+      - name: Debug info on failure
+        if: failure()
+        run: |
+          kubectl get all,pvc
+          kubectl get events --sort-by=.lastTimestamp | tail -30

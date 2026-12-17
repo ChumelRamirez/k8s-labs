@@ -1,0 +1,16 @@
+# A Job runs Pods until they complete successfully, retrying on failure.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: countdown
+spec:
+  completions: 3          # run 3 successful Pods in total
+  parallelism: 1          # one at a time
+  backoffLimit: 2         # give up after 2 failed retries
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: countdown
+          image: busybox:1.37
+          command: ["sh", "-c", "for i in 3 2 1; do echo $i; sleep 1; done; echo done on $(hostname)"]

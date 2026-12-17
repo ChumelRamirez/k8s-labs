@@ -1,0 +1,47 @@
+# Backs up the MongoDB from lab 07 every 2 minutes into its own volume.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mongo-backups
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: mongo-backup
+spec:
+  schedule: "*/2 * * * *"          # standard cron syntax: every 2 minutes
+  concurrencyPolicy: Forbid        # skip a run if the previous one is still going
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: backup
+              image: mongo:8.0     # includes mongodump
+              command:
+                - sh
+                - -c
+                - |
+                  set -e
+                  file=/backups/labs-$(date +%Y%m%d-%H%M%S).archive.gz
+                  mongodump --uri=mongodb://mongo-0.mongo:27017 --db=labs --archive="$file" --gzip
+                  echo "wrote $file"
+                  # keep the 5 newest backups
+                  ls -1t /backups/*.archive.gz | tail -n +6 | xargs -r rm --
+                  ls -lh /backups
+              volumeMounts:
+                - name: backups
+                  mountPath: /backups
+          volumes:
+            - name: backups
+              persistentVolumeClaim:
+                claimName: mongo-backups

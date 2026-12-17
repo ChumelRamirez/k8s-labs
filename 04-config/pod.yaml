@@ -1,0 +1,28 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: config-demo
+spec:
+  restartPolicy: Never
+  containers:
+    - name: demo
+      image: busybox:1.37
+      command: ["sh", "-c", "echo GREETING=$GREETING; echo API_KEY=$API_KEY; cat /etc/app/settings.json; sleep 3600"]
+      env:
+        - name: GREETING                 # one key as an env var
+          valueFrom:
+            configMapKeyRef: { name: app-config, key: GREETING }
+        - name: API_KEY
+          valueFrom:
+            secretKeyRef: { name: app-secret, key: API_KEY }
+      volumeMounts:
+        - name: config
+          mountPath: /etc/app            # keys become files in this folder
+          readOnly: true
+  volumes:
+    - name: config
+      configMap:
+        name: app-config
+        items:
+          - key: settings.json
+            path: settings.json

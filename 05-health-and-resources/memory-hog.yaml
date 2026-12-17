@@ -1,0 +1,14 @@
+# Deliberately uses more memory than its limit, to see an OOMKill.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: memory-hog
+spec:
+  containers:
+    - name: hog
+      image: busybox:1.37
+      # `tail /dev/zero` keeps buffering, looking for a newline that never comes.
+      command: ["sh", "-c", "echo eating memory...; tail /dev/zero"]
+      resources:
+        requests: { memory: 32Mi }
+        limits: { memory: 64Mi }

@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+data:
+  GREETING: "Hello from a ConfigMap"
+  LOG_LEVEL: "info"
+  # A whole file as one key: mounted as /etc/app/settings.json below.
+  settings.json: |
+    { "featureFlags": { "darkMode": true, "beta": false } }

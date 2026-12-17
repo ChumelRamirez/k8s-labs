@@ -1,0 +1,40 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: health-demo
+spec:
+  replicas: 3
+  selector:
+    matchLabels: { app: health-demo }
+  template:
+    metadata:
+      labels: { app: health-demo }
+    spec:
+      containers:
+        - name: whoami
+          image: traefik/whoami:v1.11.0
+          ports:
+            - containerPort: 80
+          # Readiness: "should this Pod receive traffic right now?"
+          # A failing Pod is removed from the Service but NOT restarted.
+          readinessProbe:
+            httpGet: { path: /health, port: 80 }
+            periodSeconds: 3
+            failureThreshold: 1
+          # Liveness: "is this process stuck?" A failing Pod IS restarted.
+          # It checks a different path, so the readiness trick below doesn't trigger it.
+          livenessProbe:
+            httpGet: { path: /, port: 80 }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }   # used by the scheduler to place the Pod
+            limits: { memory: 32Mi }               # hard cap: exceed it and the container is killed
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: health-demo
+spec:
+  selector: { app: health-demo }
+  ports:
+    - port: 80
