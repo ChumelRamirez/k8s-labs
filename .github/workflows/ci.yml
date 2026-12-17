@@ -40,7 +40,10 @@ jobs:
         run: |
           kubectl apply -f 02-deployments/ -f 03-services/
           kubectl rollout status deployment/whoami --timeout=120s
-          kubectl run client --rm -i --image=curlimages/curl:8.17.0 --restart=Never -- curl -sf whoami | grep Hostname
+          # Not "run -i": attaching can race with a short-lived Pod and lose its output.
+          kubectl run client --image=curlimages/curl:8.17.0 --restart=Never -- curl -sf whoami
+          kubectl wait --for=jsonpath='{.status.phase}'=Succeeded pod/client --timeout=60s
+          kubectl logs client | grep Hostname
       - name: Lab 02, rolling update and rollback
         run: |
           kubectl set image deployment/whoami whoami=traefik/whoami:v1.12.0
